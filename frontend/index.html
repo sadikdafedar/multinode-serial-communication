@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Serial Communication Simulator</title>
+  <meta name="description" content="Multi-node serial communication simulator — real-time UART packet visualization with collision detection." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <!-- ── Scanline overlay ─────────────────────────────────────────── -->
+  <div class="scanline-overlay"></div>
+
+  <!-- ── Header ───────────────────────────────────────────────────── -->
+  <header id="app-header">
+    <div class="header-left">
+      <div class="logo-glow">⚡</div>
+      <div>
+        <h1>Serial Communication Simulator</h1>
+        <p class="subtitle">Multi-Node UART Communication &middot; Real-Time Monitoring</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <span class="ws-indicator" id="ws-status">
+        <span class="ws-dot"></span>
+        <span class="ws-label">Connecting…</span>
+      </span>
+    </div>
+  </header>
+
+  <main id="app-main">
+    <!-- ── Stats Bar ──────────────────────────────────────────────── -->
+    <section class="stats-bar" id="stats-bar">
+      <div class="stat-card" id="stat-transmissions">
+        <div class="stat-icon">📡</div>
+        <div class="stat-body">
+          <span class="stat-value" id="val-transmissions">0</span>
+          <span class="stat-label">Transmissions</span>
+        </div>
+      </div>
+      <div class="stat-card" id="stat-collisions">
+        <div class="stat-icon">💥</div>
+        <div class="stat-body">
+          <span class="stat-value" id="val-collisions">0</span>
+          <span class="stat-label">Collisions</span>
+        </div>
+      </div>
+      <div class="stat-card" id="stat-baud">
+        <div class="stat-icon">⚙️</div>
+        <div class="stat-body">
+          <span class="stat-value" id="val-baud">9600</span>
+          <span class="stat-label">Baud Rate</span>
+        </div>
+      </div>
+      <div class="stat-card stat-card--wide" id="stat-bus">
+        <div class="stat-icon">📊</div>
+        <div class="stat-body" style="flex:1">
+          <span class="stat-label">Bus Utilization</span>
+          <div class="bus-bar-track">
+            <div class="bus-bar-fill" id="bus-bar-fill" style="width:0%"></div>
+          </div>
+          <span class="stat-value stat-value--small" id="val-bus">0%</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Node Diagram ───────────────────────────────────────────── -->
+    <section class="node-diagram-section">
+      <h2 class="section-title"><span class="glow-text">⬡</span> Node Topology</h2>
+      <div class="diagram-wrapper" id="diagram-wrapper">
+        <svg id="bus-svg" class="bus-svg" viewBox="0 0 900 340" preserveAspectRatio="xMidYMid meet">
+          <!-- Shared Bus Line -->
+          <line id="bus-line" x1="100" y1="170" x2="800" y2="170"
+                class="bus-line" />
+          <!-- Drop lines from nodes to bus -->
+          <line class="drop-line" x1="175" y1="75"  x2="175" y2="170" />
+          <line class="drop-line" x1="385" y1="75"  x2="385" y2="170" />
+          <line class="drop-line" x1="515" y1="265" x2="515" y2="170" />
+          <line class="drop-line" x1="725" y1="265" x2="725" y2="170" />
+
+          <!-- Animated packet (hidden by default) -->
+          <g id="packet-group" class="packet-group hidden">
+            <rect id="packet-rect" x="0" y="0" width="40" height="20" rx="4" />
+            <text id="packet-text" x="20" y="14" text-anchor="middle" font-size="9" fill="#0a0a0a">PKT</text>
+          </g>
+        </svg>
+
+        <!-- Node Cards -->
+        <div class="node-card" id="node-card-0" style="left:110px;top:10px;">
+          <div class="node-led" id="node-led-0"></div>
+          <span class="node-id">Node A <small>#0</small></span>
+          <span class="node-status" id="node-status-0">Idle</span>
+        </div>
+        <div class="node-card" id="node-card-1" style="left:320px;top:10px;">
+          <div class="node-led" id="node-led-1"></div>
+          <span class="node-id">Node B <small>#1</small></span>
+          <span class="node-status" id="node-status-1">Idle</span>
+        </div>
+        <div class="node-card" id="node-card-2" style="left:450px;top:235px;">
+          <div class="node-led" id="node-led-2"></div>
+          <span class="node-id">Node C <small>#2</small></span>
+          <span class="node-status" id="node-status-2">Idle</span>
+        </div>
+        <div class="node-card" id="node-card-3" style="left:660px;top:235px;">
+          <div class="node-led" id="node-led-3"></div>
+          <span class="node-id">Node D <small>#3</small></span>
+          <span class="node-status" id="node-status-3">Idle</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Controls + Log ─────────────────────────────────────────── -->
+    <div class="bottom-grid">
+      <!-- Controls Panel -->
+      <section class="controls-panel" id="controls-panel">
+        <h2 class="section-title"><span class="glow-text">▶</span> Controls</h2>
+
+        <div class="control-group">
+          <label for="sel-source">Source Node</label>
+          <select id="sel-source">
+            <option value="0">Node A (#0)</option>
+            <option value="1">Node B (#1)</option>
+            <option value="2">Node C (#2)</option>
+            <option value="3">Node D (#3)</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label for="sel-dest">Destination Node</label>
+          <select id="sel-dest">
+            <option value="0">Node A (#0)</option>
+            <option value="1" selected>Node B (#1)</option>
+            <option value="2">Node C (#2)</option>
+            <option value="3">Node D (#3)</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label for="inp-message">Message</label>
+          <input type="text" id="inp-message" placeholder="e.g. HELLO" maxlength="64" value="HELLO" />
+        </div>
+
+        <div class="control-group">
+          <label for="sel-baud">Baud Rate</label>
+          <select id="sel-baud">
+            <option value="9600">9600</option>
+            <option value="115200">115200</option>
+          </select>
+        </div>
+
+        <button class="btn btn-primary" id="btn-send">
+          <span class="btn-icon">📨</span> Send Message
+        </button>
+
+        <div class="control-row">
+          <button class="btn btn-secondary" id="btn-auto">
+            <span class="btn-icon">🤖</span> Auto Sim
+          </button>
+          <button class="btn btn-danger" id="btn-reset">
+            <span class="btn-icon">🔄</span> Reset
+          </button>
+        </div>
+      </section>
+
+      <!-- Log Panel -->
+      <section class="log-panel" id="log-panel">
+        <h2 class="section-title"><span class="glow-text">●</span> Communication Log</h2>
+        <div class="log-header">
+          <span>Time</span><span>Src</span><span>Dst</span><span>Message</span><span>Status</span>
+        </div>
+        <div class="log-body" id="log-body">
+          <div class="log-empty">No transmissions yet — send a message to begin.</div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer id="app-footer">
+    <span>Serial Communication Simulator &copy; 2026</span>
+    <span class="footer-sep">|</span>
+    <span>v1.0</span>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
